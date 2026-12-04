@@ -13,6 +13,9 @@
 // Flow:
 //   every visit opens on home. How to play opens from the "?" button (and,
 //   until it's been seen once, a "New here?" link on home); it ends back on home.
+//   A first-time player who taps any way to play (today's puzzle, Levels,
+//   Practice, Past puzzles) gets How to play first, and then goes straight on
+//   to what they tapped. ("Skip" goes there too.) After that, never again.
 // The ← button (and the phone's own back gesture) returns to the previous
 // screen; see hooks/useScreens.ts.
 //
@@ -43,14 +46,18 @@ import { hasSeenTutorial, loadLevelStars, markTutorialSeen } from './storage.ts'
 type Screen =
   | { kind: 'home' }
   | { kind: 'daily' }
-  | { kind: 'tutorialIntro' } // "How to play" picture cards
-  | { kind: 'tutorial'; step: number }
+  | { kind: 'tutorialIntro'; then?: Destination } // "How to play" picture cards
+  | { kind: 'tutorial'; step: number; then?: Destination }
   | { kind: 'levels' } // the level map
   | { kind: 'level'; level: number } // playing one level
   | { kind: 'practice' } // choose a Practice difficulty
   | { kind: 'practicePuzzle'; difficulty: PracticeDifficulty; seed: number } // one Practice puzzle
   | { kind: 'archive' } // the list of past daily puzzles
   | { kind: 'archiveDay'; day: number } // playing one past daily puzzle
+
+/** Where a first-time player was heading when How to play stepped in. */
+type Destination = 'daily' | 'levels' | 'practice' | 'archive'
+const DESTINATIONS: Destination[] = ['daily', 'levels', 'practice', 'archive']
 
 const HOME: Screen = { kind: 'home' }
 
@@ -72,10 +79,19 @@ function App() {
 
   const inTutorial = screen.kind === 'tutorial' || screen.kind === 'tutorialIntro'
 
-  /** Finishing or skipping How to play: remember it, and return to home. */
+  /** Finishing or skipping How to play: remember it, then go where the player
+   *  was heading (replacing the tutorial, so Back leads home), or back to home. */
   function finishTutorial() {
     markTutorialSeen()
-    back()
+    const then = screen.kind === 'tutorial' || screen.kind === 'tutorialIntro' ? screen.then : undefined
+    if (then) replace({ kind: then })
+    else back()
+  }
+
+  /** Opening a way to play from home. The very first time, How to play comes first. */
+  function open(destination: Destination) {
+    if (hasSeenTutorial()) go({ kind: destination })
+    else go({ kind: 'tutorialIntro', then: destination })
   }
 
   return (
@@ -125,10 +141,10 @@ function App() {
       {screen.kind === 'home' && (
         <HomeScreen
           day={day}
-          onPlayDaily={() => go({ kind: 'daily' })}
-          onOpenLevels={() => go({ kind: 'levels' })}
-          onOpenPractice={() => go({ kind: 'practice' })}
-          onOpenArchive={() => go({ kind: 'archive' })}
+          onPlayDaily={() => open('daily')}
+          onOpenLevels={() => open('levels')}
+          onOpenPractice={() => open('practice')}
+          onOpenArchive={() => open('archive')}
           // Until How to play has been seen once, home offers it with a small link
           onHowToPlay={hasSeenTutorial() ? undefined : () => go({ kind: 'tutorialIntro' })}
         />
@@ -170,14 +186,14 @@ function App() {
 
       {screen.kind === 'tutorialIntro' && (
         // The cards lead into the practice puzzles (replacing, so Back leaves the tutorial).
-        <TutorialIntro onDone={() => replace({ kind: 'tutorial', step: 0 })} />
+        <TutorialIntro onDone={() => replace({ kind: 'tutorial', step: 0, then: screen.then })} />
       )}
 
       {screen.kind === 'tutorial' && (
         <TutorialStep
           step={screen.step}
           // Moving between tutorial steps doesn't add history: Back leaves the tutorial.
-          onNext={(next) => replace({ kind: 'tutorial', step: next })}
+          onNext={(next) => replace({ kind: 'tutorial', step: next, then: screen.then })}
           // Finishing the tutorial (not skipping it) is counted.
           onDone={() => {
             countEvent('tutorial-finished')
@@ -196,15 +212,16 @@ function isKnownScreen(screen: Screen): boolean {
     case 'levels':
     case 'practice':
     case 'archive':
-    case 'tutorialIntro':
       return true
+    case 'tutorialIntro':
+      return screen.then === undefined || DESTINATIONS.includes(screen.then)
     case 'practicePuzzle':
       return PRACTICE_DIFFICULTIES.includes(screen.difficulty) && Number.isInteger(screen.seed)
     case 'archiveDay':
       // Only days before today (today's puzzle is played from home)
       return Number.isInteger(screen.day) && screen.day >= 1 && screen.day < dayNumber(new Date())
     case 'tutorial':
-      return TUTORIAL_PUZZLES[screen.step] !== undefined
+      return TUTORIAL_PUZZLES[screen.step] !== undefined && (screen.then === undefined || DESTINATIONS.includes(screen.then))
     case 'level':
       return LEVEL_PUZZLES[screen.level - 1] !== undefined && isUnlocked(screen.level, loadLevelStars(), LEVEL_PUZZLES)
     default:
@@ -212,7 +229,7 @@ function isKnownScreen(screen: Screen): boolean {
   }
 }
 
-/** One tutorial step. The last step's button ends the tutorial (back to home). */
+/** One tutorial step. The last step's button ends the tutorial. */
 function TutorialStep({ step, onNext, onDone }: { step: number; onNext: (next: number) => void; onDone: () => void }) {
   const isLast = step === TUTORIAL_PUZZLES.length - 1
   const puzzle = TUTORIAL_PUZZLES[step]
