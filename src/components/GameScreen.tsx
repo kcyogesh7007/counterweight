@@ -102,8 +102,8 @@ export function GameScreen(props: GameScreenProps) {
       const was = Object.keys(prev.placement).length
       const now = Object.keys(game.placement).length
       if (resetting.current) playSound('reset')
-      else if (now >= was) playSound('hang') // a new weight, or a swap
-      else playSound('remove')
+      else if (now >= was) playSound('hang', now) // a new weight, or a swap
+      else playSound('remove', now)
       resetting.current = false
     } else if ((game.selected !== null && game.selected !== prev.selected) || (dragging && !prev.dragging)) {
       playSound('pick')

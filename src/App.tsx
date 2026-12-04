@@ -16,13 +16,15 @@
 //   A first-time player who taps any way to play (today's puzzle, Levels,
 //   Practice, Past puzzles) gets How to play first, and then goes straight on
 //   to what they tapped. ("Skip" goes there too.) After that, never again.
+//   A "challenge a friend" link (…/?challenge=hard-123456&time=102) opens that
+//   exact Practice puzzle on top of home (Back leads home), with the friend's time.
 // The ← button (and the phone's own back gesture) returns to the previous
 // screen; see hooks/useScreens.ts.
 //
 // What the browser remembers (see storage.ts): whether the tutorial is
 // done, your result for each day you solved, and today's half-finished puzzle.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { countEvent } from './analytics.ts'
 import { DailyPuzzle } from './components/DailyPuzzle.tsx'
 import { GameScreen } from './components/GameScreen.tsx'
@@ -39,6 +41,7 @@ import { isUnlocked } from './game/levels.ts'
 import { newSeed, PRACTICE_DIFFICULTIES, type PracticeDifficulty } from './game/practice.ts'
 import { LEVEL_PUZZLES, TUTORIAL_PUZZLES } from './game/puzzles.ts'
 import { useScreens } from './hooks/useScreens.ts'
+import { parseChallenge } from './game/share.ts'
 import { isSoundOn, playSound, setSoundOn } from './sound.ts'
 import { hasSeenTutorial, loadLevelStars, markTutorialSeen } from './storage.ts'
 
@@ -46,18 +49,14 @@ import { hasSeenTutorial, loadLevelStars, markTutorialSeen } from './storage.ts'
 type Screen =
   | { kind: 'home' }
   | { kind: 'daily' }
-  | { kind: 'tutorialIntro'; then?: Destination } // "How to play" picture cards
-  | { kind: 'tutorial'; step: number; then?: Destination }
+  | { kind: 'tutorialIntro'; then?: Screen } // "How to play" picture cards (`then`: where to go after)
+  | { kind: 'tutorial'; step: number; then?: Screen }
   | { kind: 'levels' } // the level map
   | { kind: 'level'; level: number } // playing one level
   | { kind: 'practice' } // choose a Practice difficulty
-  | { kind: 'practicePuzzle'; difficulty: PracticeDifficulty; seed: number } // one Practice puzzle
+  | { kind: 'practicePuzzle'; difficulty: PracticeDifficulty; seed: number; friendSeconds?: number } // one Practice puzzle (friendSeconds: from a challenge link)
   | { kind: 'archive' } // the list of past daily puzzles
   | { kind: 'archiveDay'; day: number } // playing one past daily puzzle
-
-/** Where a first-time player was heading when How to play stepped in. */
-type Destination = 'daily' | 'levels' | 'practice' | 'archive'
-const DESTINATIONS: Destination[] = ['daily', 'levels', 'practice', 'archive']
 
 const HOME: Screen = { kind: 'home' }
 
@@ -84,15 +83,27 @@ function App() {
   function finishTutorial() {
     markTutorialSeen()
     const then = screen.kind === 'tutorial' || screen.kind === 'tutorialIntro' ? screen.then : undefined
-    if (then) replace({ kind: then })
+    if (then) replace(then)
     else back()
   }
 
   /** Opening a way to play from home. The very first time, How to play comes first. */
-  function open(destination: Destination) {
-    if (hasSeenTutorial()) go({ kind: destination })
+  function open(destination: Screen) {
+    if (hasSeenTutorial()) go(destination)
     else go({ kind: 'tutorialIntro', then: destination })
   }
+
+  // A friend's challenge link: open that puzzle once, then tidy the address
+  // (so reloading doesn't open it again).
+  useEffect(() => {
+    const challenge = parseChallenge(location.search)
+    if (!challenge) return
+    history.replaceState(history.state, '', location.pathname)
+    countEvent('challenge-opened')
+    open({ kind: 'practicePuzzle', difficulty: challenge.difficulty, seed: challenge.seed, friendSeconds: challenge.seconds })
+    // Only when the game first opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <main className="app">
@@ -141,10 +152,10 @@ function App() {
       {screen.kind === 'home' && (
         <HomeScreen
           day={day}
-          onPlayDaily={() => open('daily')}
-          onOpenLevels={() => open('levels')}
-          onOpenPractice={() => open('practice')}
-          onOpenArchive={() => open('archive')}
+          onPlayDaily={() => open({ kind: 'daily' })}
+          onOpenLevels={() => open({ kind: 'levels' })}
+          onOpenPractice={() => open({ kind: 'practice' })}
+          onOpenArchive={() => open({ kind: 'archive' })}
           // Until How to play has been seen once, home offers it with a small link
           onHowToPlay={hasSeenTutorial() ? undefined : () => go({ kind: 'tutorialIntro' })}
         />
@@ -164,6 +175,7 @@ function App() {
         <PracticePuzzle
           difficulty={screen.difficulty}
           seed={screen.seed}
+          friendSeconds={screen.friendSeconds}
           // A new puzzle replaces this one, so Back still leads to the picker.
           onNext={() => replace({ kind: 'practicePuzzle', difficulty: screen.difficulty, seed: newSeed() })}
           onChangeDifficulty={back}
@@ -214,19 +226,30 @@ function isKnownScreen(screen: Screen): boolean {
     case 'archive':
       return true
     case 'tutorialIntro':
-      return screen.then === undefined || DESTINATIONS.includes(screen.then)
+      return isFineAfterTutorial(screen.then)
     case 'practicePuzzle':
-      return PRACTICE_DIFFICULTIES.includes(screen.difficulty) && Number.isInteger(screen.seed)
+      return (
+        PRACTICE_DIFFICULTIES.includes(screen.difficulty) &&
+        Number.isInteger(screen.seed) &&
+        (screen.friendSeconds === undefined || Number.isInteger(screen.friendSeconds))
+      )
     case 'archiveDay':
       // Only days before today (today's puzzle is played from home)
       return Number.isInteger(screen.day) && screen.day >= 1 && screen.day < dayNumber(new Date())
     case 'tutorial':
-      return TUTORIAL_PUZZLES[screen.step] !== undefined && (screen.then === undefined || DESTINATIONS.includes(screen.then))
+      return TUTORIAL_PUZZLES[screen.step] !== undefined && isFineAfterTutorial(screen.then)
     case 'level':
       return LEVEL_PUZZLES[screen.level - 1] !== undefined && isUnlocked(screen.level, loadLevelStars(), LEVEL_PUZZLES)
     default:
       return false
   }
+}
+
+/** Where the tutorial may lead: nowhere special (home), or a known non-tutorial screen. */
+function isFineAfterTutorial(then: Screen | undefined): boolean {
+  if (then === undefined) return true
+  if (typeof then !== 'object' || then === null || then.kind === 'tutorial' || then.kind === 'tutorialIntro') return false
+  return isKnownScreen(then)
 }
 
 /** One tutorial step. The last step's button ends the tutorial. */
