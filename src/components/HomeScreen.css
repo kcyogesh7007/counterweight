@@ -273,6 +273,25 @@
 }
 
 /* The small privacy note at the bottom of home (only while counting is on) */
+/* "Get the Android app on Google Play": a small outlined pill */
+.home-store {
+  align-self: center;
+  margin-top: var(--space-6);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-accent);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .home-store:hover {
+    border-color: var(--color-accent);
+  }
+}
+
 .home-privacy {
   margin-top: auto;
   padding-top: var(--space-4);

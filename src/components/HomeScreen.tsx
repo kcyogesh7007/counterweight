@@ -7,6 +7,7 @@
 // The other cards (Levels, Practice, Past puzzles) are added in Steps 18–20;
 // until then they say "Coming soon" and can't be opened.
 
+import { Capacitor } from '@capacitor/core'
 import type { ReactNode } from 'react'
 import { dailyDifficulty, dayDate, formatShortDate } from '../game/daily.ts'
 import { levelTotals } from '../game/levels.ts'
@@ -18,6 +19,9 @@ import { Difficulty } from './Difficulty.tsx'
 import { GOATCOUNTER_CODE } from '../analytics.ts'
 import { ArchiveIcon, ChevronIcon, FlameIcon, LevelsIcon, Logo, PracticeIcon } from './Icons.tsx'
 import './HomeScreen.css'
+
+/** The game's page on the Google Play Store. */
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=io.github.kcyogesh7007.counterweight'
 
 type Props = {
   day: number
@@ -107,6 +111,13 @@ export function HomeScreen({ day, onPlayDaily, onOpenLevels, onOpenPractice, onO
         />
         <ModeCard icon={<ArchiveIcon />} title="Past puzzles" text={archiveText} onOpen={onOpenArchive} />
       </ul>
+
+      {/* On the website only (not inside the Android app itself) */}
+      {!Capacitor.isNativePlatform() && (
+        <a className="home-store" href={PLAY_STORE_URL} target="_blank" rel="noreferrer">
+          Get the Android app on Google Play
+        </a>
+      )}
 
       {/* Only shown while visitor counting is switched on (see analytics.ts) */}
       {GOATCOUNTER_CODE && (
