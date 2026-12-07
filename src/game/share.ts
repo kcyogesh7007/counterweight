@@ -1,9 +1,14 @@
 // share.ts — the short message people send to friends after solving the daily puzzle.
 //
-//   Counterweight #14 ⚖️
+//   Counterweight #14 ⚖️ Saturday
+//   🟩🟩🟩🟩🟩🟩🟩🟨🟨
 //   ⏱ 1:42 · 💡 0 hints
 //   🔥 3-day streak
 //   https://kcyogesh7007.github.io/counterweight/
+//
+// The squares are your moves: one 🟩 for each hook you filled, then one 🟨 for
+// each time you took a weight down or swapped it. All green = a perfect solve.
+// The weekday says how hard it was (Monday easiest, Sunday hardest).
 //
 // It never gives away the answer. The streak line only appears from 2 days up.
 
@@ -12,9 +17,16 @@ import { PRACTICE_INFO, type PracticeDifficulty } from './practice.ts'
 
 export const GAME_URL = 'https://kcyogesh7007.github.io/counterweight/'
 
-export function shareText({ day, elapsed, hints, streak }: { day: number; elapsed: number; hints: number; streak: number }): string {
+/** More yellow squares than this are shortened to "+N", so the message stays one line. */
+const MAX_YELLOW = 10
+
+type ShareInfo = { day: number; weekday: string; hooks: number; rehangs: number; elapsed: number; hints: number; streak: number }
+
+export function shareText({ day, weekday, hooks, rehangs, elapsed, hints, streak }: ShareInfo): string {
+  const yellow = '🟨'.repeat(Math.min(rehangs, MAX_YELLOW)) + (rehangs > MAX_YELLOW ? ` +${rehangs - MAX_YELLOW}` : '')
   const lines = [
-    `Counterweight #${day} ⚖️`,
+    `Counterweight #${day} ⚖️ ${weekday}`,
+    '🟩'.repeat(hooks) + yellow,
     `⏱ ${formatTime(elapsed)} · 💡 ${hints} ${hints === 1 ? 'hint' : 'hints'}`,
   ]
   if (streak >= 2) lines.push(`🔥 ${streak}-day streak`)

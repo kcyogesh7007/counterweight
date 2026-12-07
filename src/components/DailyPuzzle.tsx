@@ -17,6 +17,7 @@ import { GameScreen } from './GameScreen.tsx'
 import { NextPuzzleCountdown } from './NextPuzzleCountdown.tsx'
 import { ShareButton } from './ShareButton.tsx'
 import { StreakStats } from './StreakStats.tsx'
+import { collectHooks } from '../game/balance.ts'
 import { dayNumber } from '../game/daily.ts'
 import { shareText } from '../game/share.ts'
 import { computeStreaks } from '../game/streaks.ts'
@@ -66,7 +67,17 @@ export function DailyPuzzle({ day, mode, onPlayNextDay, onDone }: Props) {
           (result) => (
             <>
               <StreakStats day={day} />
-              <ShareButton text={shareText({ day, elapsed: result.elapsed, hints: result.hints ?? 0, streak: currentStreak(day) })} />
+              <ShareButton
+                text={shareText({
+                  day,
+                  weekday,
+                  hooks: collectHooks(puzzle.root).length,
+                  rehangs: result.rehangs,
+                  elapsed: result.elapsed,
+                  hints: result.hints ?? 0,
+                  streak: currentStreak(day),
+                })}
+              />
               <NextPuzzleCountdown nextDay={day + 1} onPlayNext={onPlayNextDay ?? onDone} />
             </>
           )

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "generate": "node scripts/generate-puzzles.ts",
     "build-daily": "node scripts/build-daily.ts",
-    "build-levels": "node scripts/build-levels.ts"
+    "build-levels": "node scripts/build-levels.ts",
+    "check-logic": "node scripts/check-logic.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
